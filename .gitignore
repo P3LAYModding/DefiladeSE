@@ -1,0 +1,23 @@
+# Compiled binaries & build intermediates
+build/
+dist/
+*.dll
+*.dylib
+*.so
+*.lib
+*.pdb
+*.o
+*.obj
+*.zip
+
+# Runtime logs & inspector dumps
+*.log
+*_dump.json
+selftest_*.json
+defiladese_config.json
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
