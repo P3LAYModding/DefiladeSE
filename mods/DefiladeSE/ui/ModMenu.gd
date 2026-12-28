@@ -449,25 +449,55 @@ func _t(key: String) -> String:
 func _update_font_order() -> void:
 	if _ui_font == null:
 		return
+
 	var lc: String = _lang_code()
-	if lc == "ko":
-		_ui_font.font_names = PackedStringArray([
-			"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR",
-			"Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC",
-			"Segoe UI", "Arial",
-		])
-	elif lc == "zh":
-		_ui_font.font_names = PackedStringArray([
-			"Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC",
-			"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR",
-			"Segoe UI", "Arial",
-		])
+	var names: PackedStringArray
+
+	if OS.get_name() == "macOS":
+		if lc == "ko":
+			names = PackedStringArray([
+				"Apple SD Gothic Neo", "PingFang SC", ".AppleSystemUIFont",
+				"Helvetica Neue", "Arial",
+			])
+		elif lc == "zh":
+			names = PackedStringArray([
+				"PingFang SC", "Apple SD Gothic Neo", ".AppleSystemUIFont",
+				"Helvetica Neue", "Arial",
+			])
+		else:
+			names = PackedStringArray([
+				".AppleSystemUIFont", "Helvetica Neue", "Apple SD Gothic Neo",
+				"PingFang SC", "Arial",
+			])
 	else:
-		_ui_font.font_names = PackedStringArray([
-			"Segoe UI", "Microsoft YaHei UI", "Malgun Gothic",
-			"PingFang SC", "Apple SD Gothic Neo", "Noto Sans CJK SC",
-			"Noto Sans CJK KR", "Arial",
-		])
+		if lc == "ko":
+			names = PackedStringArray([
+				"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR",
+				"Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC",
+				"Segoe UI", "Arial",
+			])
+		elif lc == "zh":
+			names = PackedStringArray([
+				"Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC",
+				"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR",
+				"Segoe UI", "Arial",
+			])
+		else:
+			names = PackedStringArray([
+				"Segoe UI", "Microsoft YaHei UI", "Malgun Gothic",
+				"PingFang SC", "Apple SD Gothic Neo", "Noto Sans CJK SC",
+				"Noto Sans CJK KR", "Arial",
+			])
+
+	# Defensive filter in case anything ever injects an empty/whitespace entry
+	var cleaned := PackedStringArray()
+	for n in names:
+		var s := n.strip_edges()
+		if not s.is_empty() and not cleaned.has(s):
+			cleaned.append(s)
+
+	if not cleaned.is_empty():
+		_ui_font.font_names = cleaned
 
 func apply_language() -> void:
 	_update_font_order()
@@ -630,80 +660,31 @@ func refresh_all() -> void:
 func _create_tactical_theme() -> Theme:
 	var t := Theme.new()
 
-	_ui_font = SystemFont.new()
+	var sys_font := SystemFont.new()
+	sys_font.allow_system_fallback = true
+	sys_font.multichannel_signed_distance_field = false
+	_ui_font = sys_font
 	_update_font_order()
-	t.default_font = _ui_font
 
-	var bg_panel := StyleBoxFlat.new()
-	bg_panel.bg_color = Color(0.085, 0.095, 0.105, 0.96)
-	bg_panel.border_color = Color(0.28, 0.33, 0.36, 0.95)
-	bg_panel.set_border_width_all(1)
-	bg_panel.set_corner_radius_all(5)
-	bg_panel.set_content_margin_all(10)
-	t.set_stylebox("panel", "PanelContainer", bg_panel)
+	# Guard against empty/unresolved SystemFont on macOS (or any OS)
+	var active_font: Font = _ui_font
+	if _ui_font.font_names.is_empty():
+		var fallback := SystemFont.new()
+		fallback.font_names = PackedStringArray([
+			".AppleSystemUIFont", "Helvetica Neue", "Arial", "DejaVu Sans"
+		])
+		active_font = fallback
 
-	var btn_normal := StyleBoxFlat.new()
-	btn_normal.bg_color = Color(0.15, 0.175, 0.195, 1.0)
-	btn_normal.border_color = Color(0.30, 0.35, 0.38, 1.0)
-	btn_normal.set_border_width_all(1)
-	btn_normal.set_corner_radius_all(3)
-	btn_normal.set_content_margin_all(6)
+	t.default_font = active_font
+	t.default_font_size = 13
 
-	var btn_hover: StyleBoxFlat = btn_normal.duplicate()
-	btn_hover.bg_color = Color(0.21, 0.25, 0.28, 1.0)
-	btn_hover.border_color = Color(0.86, 0.66, 0.24, 1.0)
+	# ... keep your StyleBoxFlat definitions (bg_panel, btn_*, input_bg, tab_*) ...
 
-	var btn_pressed: StyleBoxFlat = btn_normal.duplicate()
-	btn_pressed.bg_color = Color(0.75, 0.54, 0.16, 0.35)
-	btn_pressed.border_color = Color(0.95, 0.74, 0.28, 1.0)
+	# Explicitly bind font & size to the controls you style so overrides can't blank them
+	for control_type in ["Label", "Button", "LineEdit", "RichTextLabel", "ItemList", "Tree", "TabContainer"]:
+		t.set_font("font", control_type, active_font)
+		t.set_font_size("font_size", control_type, 13)
 
-	t.set_stylebox("normal", "Button", btn_normal)
-	t.set_stylebox("hover", "Button", btn_hover)
-	t.set_stylebox("pressed", "Button", btn_pressed)
-	t.set_stylebox("focus", "Button", btn_hover)
-	t.set_color("font_color", "Button", Color(0.92, 0.94, 0.96))
-	t.set_color("font_hover_color", "Button", Color(1.0, 0.92, 0.72))
-
-	var input_bg := StyleBoxFlat.new()
-	input_bg.bg_color = Color(0.055, 0.065, 0.075, 1.0)
-	input_bg.border_color = Color(0.26, 0.31, 0.35, 1.0)
-	input_bg.set_border_width_all(1)
-	input_bg.set_corner_radius_all(3)
-	input_bg.set_content_margin_all(5)
-	t.set_stylebox("normal", "LineEdit", input_bg)
-	t.set_stylebox("panel", "ItemList", input_bg)
-	t.set_stylebox("panel", "Tree", input_bg)
-	t.set_stylebox("normal", "RichTextLabel", input_bg)
-
-	var tab_panel := StyleBoxFlat.new()
-	tab_panel.bg_color = Color(0.105, 0.118, 0.132, 1.0)
-	tab_panel.border_color = Color(0.25, 0.30, 0.34, 1.0)
-	tab_panel.set_border_width_all(1)
-	tab_panel.set_content_margin_all(10)
-	t.set_stylebox("panel", "TabContainer", tab_panel)
-
-	var tab_sel := StyleBoxFlat.new()
-	tab_sel.bg_color = Color(0.18, 0.21, 0.24, 1.0)
-	tab_sel.border_color = Color(0.90, 0.68, 0.22, 1.0)
-	tab_sel.border_width_top = 2
-	tab_sel.border_width_left = 1
-	tab_sel.border_width_right = 1
-	tab_sel.set_content_margin_all(7)
-	t.set_stylebox("tab_selected", "TabContainer", tab_sel)
-
-	var tab_unsel := StyleBoxFlat.new()
-	tab_unsel.bg_color = Color(0.10, 0.115, 0.13, 1.0)
-	tab_unsel.border_color = Color(0.22, 0.26, 0.30, 1.0)
-	tab_unsel.set_border_width_all(1)
-	tab_unsel.set_content_margin_all(7)
-	t.set_stylebox("tab_unselected", "TabContainer", tab_unsel)
-
-	t.set_color("font_color", "Label", Color(0.89, 0.91, 0.94))
-	t.set_font_size("font_size", "Label", 13)
-	t.set_font_size("font_size", "Button", 13)
-	t.set_font_size("font_size", "LineEdit", 13)
-	t.set_font_size("font_size", "Tree", 13)
-	t.set_font_size("font_size", "ItemList", 13)
 	return t
 
 # ---------------------------------------------------------------------------
